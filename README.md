@@ -7,11 +7,20 @@ A versão atual usa duas camadas complementares:
 - **P1 — IAT integrity:** detecta quando a entrada da Import Address Table deixa de apontar para a implementação autorizada.
 - **P2 — inline integrity:** valida a integridade do código inicial da implementação final autorizada usando a própria imagem PE correspondente como referência.
 
+Desde a **v2.1.0**, as duas camadas também exigem que os módulos envolvidos venham da **pasta de sistema do Windows**. Um módulo com o mesmo nome carregado de outra pasta (por exemplo, da pasta do cliente) é tratado como substituição e bloqueia o login.
+
 P1 e P2 são reavaliados **em toda tentativa de login**. O login só continua quando todos os registros das duas camadas retornam `CLEAN`.
 
 ## Modelo de proteção
 
 ```text
+Módulos de rede e implementação final vêm da pasta de sistema?
+        |
+        +-- não -> BLOCK
+        |
+        +-- sim
+             |
+             v
 P1: IAT aponta para a implementação autorizada?
         |
         +-- não -> BLOCK
@@ -114,13 +123,17 @@ BLOCK=true
 
 O P1 e o P2 são controles complementares: uma alteração exclusivamente na IAT pode ser detectada pelo P1 enquanto o P2 permanece `CLEAN`; uma alteração inline na implementação final pode ser detectada pelo P2 mesmo quando a IAT permanece legítima.
 
+Os resultados acima são da v2.0.0. A validação da v2.1.0 (localização dos módulos) está em [docs/PROVENANCE.md](docs/PROVENANCE.md).
+
 ## Compatibilidade
 
 A integração deve ser compilada e validada no build exato do cliente em que será utilizada.
 
 ## Release atual
 
-A release **v2.0.0 — P1 + P2** publica um ZIP com os arquivos atuais de proteção, exemplos e documentação, acompanhado por um arquivo de checksums SHA-256.
+A release **v2.1.0 — P1 + P2 com verificação da origem dos módulos** publica um ZIP com os arquivos atuais de proteção, exemplos e documentação, acompanhado por um arquivo de checksums SHA-256. A release v2.0.0 continua disponível sem alteração.
+
+Quem já usa a v2.0.0 deve substituir os quatro arquivos de `src/`, recompilar e repetir a matriz de [docs/TESTING.md](docs/TESTING.md).
 
 ## Licença
 

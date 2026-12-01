@@ -82,6 +82,14 @@ IAT connect -> WS2_32!connect         = CLEAN
 IAT connect -> destino não autorizado = ANOMALY
 ```
 
+Desde a v2.1.0, o módulo declarado (`IPHLPAPI.DLL`, `WSOCK32.dll` ou `WS2_32.dll`) e o módulo da implementação esperada precisam estar na pasta de sistema do Windows (a retornada por `GetSystemDirectoryW` ou, em processo 32 bits no Windows 64 bits, por `GetSystemWow64DirectoryW`):
+
+```text
+módulo na pasta de sistema            = segue para a verificação da IAT
+módulo com o mesmo nome em outra pasta = ANOMALY (UNTRUSTED_MODULE_LOCATION)
+localização indeterminada              = RESOLUTION_ERROR
+```
+
 ## 6. O que P2 verifica
 
 P2 resolve a implementação final autorizada, valida a região executável correspondente e compara o código inicial carregado com a mesma imagem PE usada como referência.
@@ -95,6 +103,8 @@ falha de resolução/inspeção -> RESOLUTION_ERROR
 ```
 
 P2 não depende de RVA fixo, endereço fixo, hash fixo de DLL do Windows ou nome de ferramenta externa.
+
+Desde a v2.1.0, P2 só usa como referência um arquivo que esteja na pasta de sistema. Se o módulo declarado ou o módulo da implementação final vier de outra pasta, o resultado é `ANOMALY` antes de qualquer comparação, porque um módulo substituto seria comparado com ele mesmo.
 
 ## 7. Ordem obrigatória
 
@@ -133,10 +143,12 @@ Compile com a toolchain do cliente e execute a matriz de [TESTING.md](TESTING.md
 Sugestão de formato:
 
 ```text
-CLIENT_INTEGRITY LAYER=P1 API=... RESULT=CLEAN|ANOMALY|RESOLUTION_ERROR
+CLIENT_INTEGRITY LAYER=P1 API=... DECISION=... RESULT=CLEAN|ANOMALY|RESOLUTION_ERROR
 CLIENT_INTEGRITY LAYER=P2 API=... RESULT=CLEAN|ANOMALY|RESOLUTION_ERROR
 CLIENT_INTEGRITY_ALLOWED=true|false
 ```
+
+`DECISION` vem de `P1IatAudit::DecisionToString`; `UNTRUSTED_MODULE_LOCATION` indica módulo fora da pasta de sistema.
 
 Não registre IP, proxy, credenciais, MAC ou endereços de memória.
 

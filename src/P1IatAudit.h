@@ -10,6 +10,7 @@ namespace P1IatAudit
         AuthorizedImplementation,
         LegitimateForwarder,
         UnauthorizedIatTarget,
+        UntrustedModuleLocation,
         ResolutionError
     };
 
@@ -36,6 +37,12 @@ namespace P1IatAudit
         DWORD observedType;
         bool expectedExecutable;
         bool observedExecutable;
+
+        // Module location facts (v2.1.0). The default value (false)
+        // keeps the previous behaviour for callers that do not set them.
+        bool moduleLocationUnknown;
+        bool declaredModuleOutsideSystemDirectory;
+        bool expectedModuleOutsideSystemDirectory;
     };
 
     struct AuditRecord
@@ -53,6 +60,12 @@ namespace P1IatAudit
     Result ResultForDecision(Decision decision);
     const char* DecisionToString(Decision decision);
     const char* ResultToString(Result result);
+
+    // Returns true when the directory part of modulePath is directory
+    // (ASCII case-insensitive; accepts the \\?\ prefix on both sides).
+    bool IsModulePathInDirectory(
+        const wchar_t* modulePath,
+        const wchar_t* directory);
 
     std::size_t AuditCurrentProcess(
         AuditRecord* records,

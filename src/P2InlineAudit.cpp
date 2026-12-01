@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <limits>
 #include <vector>
 
@@ -202,6 +203,199 @@ namespace
         }
 
         destination[output] = 0;
+    }
+
+    enum class ModuleLocation
+    {
+        SystemDirectory,
+        OtherDirectory,
+        Unknown
+    };
+
+    const wchar_t* SkipLongPathPrefix(const wchar_t* path)
+    {
+        if (path &&
+            path[0] == L'\\' && path[1] == L'\\' &&
+            path[2] == L'?' && path[3] == L'\\')
+        {
+            return path + 4;
+        }
+
+        return path;
+    }
+
+    std::size_t TrimTrailingSeparators(const wchar_t* text, std::size_t length)
+    {
+        while (length > 0 &&
+               (text[length - 1] == L'\\' || text[length - 1] == L'/'))
+        {
+            --length;
+        }
+
+        return length;
+    }
+
+    wchar_t FoldAscii(wchar_t value)
+    {
+        return (value >= L'A' && value <= L'Z')
+            ? static_cast<wchar_t>(value + (L'a' - L'A'))
+            : value;
+    }
+
+    bool EqualsAsciiInsensitiveWide(
+        const wchar_t* left,
+        std::size_t leftLength,
+        const wchar_t* right,
+        std::size_t rightLength)
+    {
+        if (!left || !right || leftLength == 0 || leftLength != rightLength)
+            return false;
+
+        for (std::size_t index = 0; index < leftLength; ++index)
+        {
+            const wchar_t leftValue =
+                left[index] == L'/' ? L'\\' : FoldAscii(left[index]);
+            const wchar_t rightValue =
+                right[index] == L'/' ? L'\\' : FoldAscii(right[index]);
+            if (leftValue != rightValue)
+                return false;
+        }
+
+        return true;
+    }
+
+    bool TryGetLongDirectory(
+        const wchar_t* directory,
+        std::size_t length,
+        std::vector<wchar_t>* output)
+    {
+        if (!directory || length == 0 || !output)
+            return false;
+
+        std::vector<wchar_t> input(directory, directory + length);
+        input.push_back(L'\0');
+
+        output->assign(32768, L'\0');
+        const DWORD written = GetLongPathNameW(
+            input.data(),
+            output->data(),
+            static_cast<DWORD>(output->size()));
+        if (written == 0 || written >= output->size())
+            return false;
+
+        output->resize(written);
+        return true;
+    }
+
+    bool SameDirectory(
+        const wchar_t* left,
+        std::size_t leftLength,
+        const wchar_t* right,
+        std::size_t rightLength)
+    {
+        leftLength = TrimTrailingSeparators(left, leftLength);
+        rightLength = TrimTrailingSeparators(right, rightLength);
+
+        if (EqualsAsciiInsensitiveWide(left, leftLength, right, rightLength))
+            return true;
+
+        std::vector<wchar_t> leftLong;
+        std::vector<wchar_t> rightLong;
+        if (!TryGetLongDirectory(left, leftLength, &leftLong) ||
+            !TryGetLongDirectory(right, rightLength, &rightLong))
+        {
+            return false;
+        }
+
+        return EqualsAsciiInsensitiveWide(
+            leftLong.data(),
+            TrimTrailingSeparators(leftLong.data(), leftLong.size()),
+            rightLong.data(),
+            TrimTrailingSeparators(rightLong.data(), rightLong.size()));
+    }
+
+    bool PathIsInDirectory(const wchar_t* modulePath, const wchar_t* directory)
+    {
+        if (!modulePath || !directory)
+            return false;
+
+        modulePath = SkipLongPathPrefix(modulePath);
+        directory = SkipLongPathPrefix(directory);
+
+        std::size_t separator = 0;
+        bool separatorFound = false;
+        for (std::size_t index = 0; modulePath[index]; ++index)
+        {
+            if (modulePath[index] == L'\\' || modulePath[index] == L'/')
+            {
+                separator = index;
+                separatorFound = true;
+            }
+        }
+
+        if (!separatorFound || separator == 0)
+            return false;
+
+        return SameDirectory(
+            modulePath,
+            separator,
+            directory,
+            std::wcslen(directory));
+    }
+
+    ModuleLocation ClassifyPathLocation(const wchar_t* modulePath)
+    {
+        if (!modulePath || !modulePath[0])
+            return ModuleLocation::Unknown;
+
+        wchar_t systemDirectory[MAX_PATH + 1] = {};
+        const UINT systemLength =
+            GetSystemDirectoryW(systemDirectory, MAX_PATH + 1);
+        if (systemLength == 0 || systemLength > MAX_PATH)
+            return ModuleLocation::Unknown;
+
+        if (PathIsInDirectory(modulePath, systemDirectory))
+            return ModuleLocation::SystemDirectory;
+
+        // 32-bit process on 64-bit Windows: system DLLs may be reported
+        // from SysWOW64. On 32-bit Windows this call fails and is ignored.
+        // Resolved at run time so the client does not need a minimum
+        // _WIN32_WINNT just for this call.
+        typedef UINT (WINAPI* GetSystemWow64DirectoryWFunction)(LPWSTR, UINT);
+        HMODULE kernelModule = GetModuleHandleW(L"kernel32.dll");
+        GetSystemWow64DirectoryWFunction getSystemWow64Directory =
+            kernelModule
+                ? reinterpret_cast<GetSystemWow64DirectoryWFunction>(
+                    GetProcAddress(kernelModule, "GetSystemWow64DirectoryW"))
+                : nullptr;
+
+        wchar_t wow64Directory[MAX_PATH + 1] = {};
+        const UINT wow64Length = getSystemWow64Directory
+            ? getSystemWow64Directory(wow64Directory, MAX_PATH + 1)
+            : 0;
+        if (wow64Length != 0 && wow64Length <= MAX_PATH &&
+            PathIsInDirectory(modulePath, wow64Directory))
+        {
+            return ModuleLocation::SystemDirectory;
+        }
+
+        return ModuleLocation::OtherDirectory;
+    }
+
+    ModuleLocation ClassifyModuleLocation(HMODULE module)
+    {
+        if (!module)
+            return ModuleLocation::Unknown;
+
+        std::vector<wchar_t> modulePath(32768, L'\0');
+        const DWORD pathLength = GetModuleFileNameW(
+            module,
+            modulePath.data(),
+            static_cast<DWORD>(modulePath.size()));
+        if (pathLength == 0 || pathLength >= modulePath.size())
+            return ModuleLocation::Unknown;
+
+        return ClassifyPathLocation(modulePath.data());
     }
 
     bool TryGetLoadedImageLayout(
@@ -615,6 +809,22 @@ namespace
         if (!declaredModule)
             return;
 
+        // A same-named module outside the system directory would also be
+        // its own "clean" reference below, so it is rejected first.
+        const ModuleLocation declaredLocation =
+            ClassifyModuleLocation(declaredModule);
+        if (declaredLocation == ModuleLocation::OtherDirectory)
+        {
+            CopyText(
+                record->finalModule,
+                sizeof(record->finalModule),
+                spec.declaredModule);
+            record->result = P2InlineAudit::Result::Anomaly;
+            return;
+        }
+        if (declaredLocation != ModuleLocation::SystemDirectory)
+            return;
+
         FARPROC finalAddress = spec.resolveByOrdinal
             ? GetProcAddress(
                 declaredModule,
@@ -677,6 +887,18 @@ namespace
             record->finalModule,
             sizeof(record->finalModule),
             modulePath.data());
+
+        // The final implementation must also come from the system directory;
+        // otherwise the on-disk reference is not trustworthy.
+        const ModuleLocation finalLocation =
+            ClassifyPathLocation(modulePath.data());
+        if (finalLocation == ModuleLocation::OtherDirectory)
+        {
+            record->result = P2InlineAudit::Result::Anomaly;
+            return;
+        }
+        if (finalLocation != ModuleLocation::SystemDirectory)
+            return;
 
         ReadOnlyImageFile cleanFile;
         if (!cleanFile.Open(modulePath.data()))

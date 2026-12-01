@@ -97,10 +97,10 @@ jobs:
           release = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
 
           expected_blobs = {
-              'src/P1IatAudit.h': 'a2b9958ccebdc14fc7a6500bdf39a820c8def29a',
-              'src/P1IatAudit.cpp': 'bdd71dcf0578498d623afcb42ed73175c6a814fd',
+              'src/P1IatAudit.h': '43e137678d0e127c2360870f4eeb269b277d10ba',
+              'src/P1IatAudit.cpp': '9f2ad83c86a68c0897fd7b301e64fc032e5cfa7f',
               'src/P2InlineAudit.h': '7164919f44b79d19767e7511a54c9c77c1503dea',
-              'src/P2InlineAudit.cpp': '91611a59bba7e14effea47dd2bccd9cd2404e085',
+              'src/P2InlineAudit.cpp': 'bd47d6c29159c9b7c78a2ce4738fc9299cbe927f',
           }
           for path, expected in expected_blobs.items():
               observed = subprocess.check_output(
@@ -113,7 +113,11 @@ jobs:
 
           for marker in (
               'enum class Result', 'Clean', 'Anomaly', 'ResolutionError',
-              'AuditRecordCount = 2', 'AuditCurrentProcess'
+              'AuditRecordCount = 2', 'AuditCurrentProcess',
+              'UntrustedModuleLocation', 'IsModulePathInDirectory',
+              'declaredModuleOutsideSystemDirectory',
+              'expectedModuleOutsideSystemDirectory',
+              'moduleLocationUnknown'
           ):
               if marker not in p1_header:
                   raise SystemExit('P1_HEADER_CONTRACT_MISSING=' + marker)
@@ -122,6 +126,8 @@ jobs:
               'GetAdaptersInfo', 'connect', 'IPHLPAPI.DLL', 'WSOCK32.dll',
               'WS2_32.dll', 'GetProcAddress', 'VirtualQuery',
               'UnauthorizedIatTarget', 'LegitimateForwarder',
+              'UNTRUSTED_MODULE_LOCATION', 'GetSystemDirectoryW',
+              'GetSystemWow64DirectoryW', 'ClassifyModuleLocation',
               'static_assert(sizeof(void*) == sizeof(DWORD)'
           ):
               if marker not in p1_cpp:
@@ -138,7 +144,9 @@ jobs:
               'GetAdaptersInfo', 'connect', 'VirtualQuery', 'CreateFileW',
               'CreateFileMappingW', 'MapViewOfFile',
               'IMAGE_DIRECTORY_ENTRY_BASERELOC', 'MEM_COMMIT', 'MEM_IMAGE',
-              'EvaluateWindow', 'static_assert(sizeof(void*) == sizeof(DWORD)'
+              'EvaluateWindow', 'static_assert(sizeof(void*) == sizeof(DWORD)',
+              'GetSystemDirectoryW', 'ClassifyModuleLocation',
+              'ClassifyPathLocation'
           ):
               if marker not in p2_cpp:
                   raise SystemExit('P2_CPP_CONTRACT_MISSING=' + marker)
@@ -194,6 +202,20 @@ jobs:
               if marker not in provenance:
                   raise SystemExit('PROVENANCE_MARKER_MISSING=' + marker)
 
+          # A v2.1.0 so pode ir para main com a validacao real registrada.
+          import os
+          if os.environ.get('GITHUB_REF') == 'refs/heads/main':
+              for marker in (
+                  'V2_1_0_BASELINE_ALLOWED=true',
+                  'V2_1_0_HARNESS_MODULE_PATH=PASS',
+                  'V2_1_0_HARNESS_EVALUATE_TARGET=PASS',
+                  'V2_1_0_REGRESSION_V2_0_0_MATRIX=PASS'
+              ):
+                  if marker not in provenance:
+                      raise SystemExit('V2_1_0_VALIDATION_NOT_RECORDED=' + marker)
+              if '=PENDING' in provenance:
+                  raise SystemExit('V2_1_0_VALIDATION_PENDING_VALUES_PRESENT')
+
           if '## Limitações' in readme or '## 10. Limites' in implementation:
               raise SystemExit('PUBLIC_LIMITATIONS_SECTION_PRESENT')
 
@@ -207,9 +229,9 @@ jobs:
                   raise SystemExit('README_LINK_INVALID=' + link)
 
           for marker in (
-              'v2.0.0',
-              'WYD-Client-Integrity-Protection-P1-P2.zip',
-              'SHA256SUMS-P1-P2.txt',
+              'v2.1.0',
+              'WYD-Client-Integrity-Protection-P1-P2-v2.1.0.zip',
+              'SHA256SUMS-P1-P2-v2.1.0.txt',
               'gh release upload',
               '--clobber'
           ):
@@ -239,4 +261,5 @@ jobs:
           print('SOURCE_PROVENANCE=PINNED_GIT_BLOBS')
           print('FORBIDDEN_PROJECT_TERM_CHECK=PASS')
           print('PUBLIC_DOCUMENTATION_DETAIL=REDUCED')
-          print('RELEASE_WORKFLOW=v2.0.0_REFRESHABLE')
+          print('MODULE_LOCATION_CHECK=PRESENT')
+          print('RELEASE_WORKFLOW=v2.1.0_REFRESHABLE')

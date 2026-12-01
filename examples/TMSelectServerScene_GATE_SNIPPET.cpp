@@ -27,10 +27,13 @@ for (std::size_t auditIndex = 0;
 
     LOG_WRITELOG(
         "CLIENT_INTEGRITY LAYER=P1 API=%s EXPECTED_MODULE=%s "
-        "OBSERVED_MODULE=%s RESULT=%s\r\n",
+        "OBSERVED_MODULE=%s DECISION=%s RESULT=%s\r\n",
         recordAvailable && record.api ? record.api : "<UNAVAILABLE>",
         recordAvailable ? record.expectedModule : "<UNRESOLVED>",
         recordAvailable ? record.observedModule : "<UNRESOLVED>",
+        recordAvailable
+            ? P1IatAudit::DecisionToString(record.decision)
+            : "RESOLUTION_ERROR",
         recordAvailable
             ? P1IatAudit::ResultToString(record.result)
             : "RESOLUTION_ERROR");

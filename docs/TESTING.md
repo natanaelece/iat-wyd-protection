@@ -43,7 +43,30 @@ Valide pelo menos:
 
 A máscara sintética comprova a semântica de `EvaluateWindow`; ela não substitui uma fixture PE diferencial específica do parser de relocations.
 
-## 4. Reauditoria por tentativa
+## 4. Localização dos módulos (v2.1.0)
+
+Harness da função pura `P1IatAudit::IsModulePathInDirectory`:
+
+| Caminho do módulo | Diretório | Esperado |
+|---|---|---|
+| `C:\Windows\System32\WSOCK32.dll` | `C:\Windows\system32` | `true` |
+| `\\?\C:\Windows\SysWOW64\IPHLPAPI.DLL` | `C:\Windows\SysWOW64` | `true` |
+| `C:\<pasta do cliente>\WSOCK32.dll` | `C:\Windows\system32` | `false` |
+| `C:\Windows\System32\sub\WSOCK32.dll` | `C:\Windows\system32` | `false` |
+| `C:\Windows\System32X\WSOCK32.dll` | `C:\Windows\system32` | `false` |
+
+Harness de `P1IatAudit::EvaluateTarget`:
+
+| Fato | Esperado |
+|---|---|
+| `declaredModuleOutsideSystemDirectory = true` | `UNTRUSTED_MODULE_LOCATION` → `ANOMALY` |
+| `expectedModuleOutsideSystemDirectory = true` | `UNTRUSTED_MODULE_LOCATION` → `ANOMALY` |
+| `moduleLocationUnknown = true` | `RESOLUTION_ERROR` |
+| os três `false` | mesmo resultado da v2.0.0 |
+
+No cliente real, o baseline continua obrigatório: com os módulos do sistema, P1 e P2 precisam voltar `CLEAN` e o login precisa seguir normalmente. Esse é o teste que impede falso positivo para jogadores legítimos.
+
+## 5. Reauditoria por tentativa
 
 ```text
 PER_LOGIN_REAUDIT_STATICALLY_REQUIRED=true
@@ -60,7 +83,7 @@ P1/P2 executam antes de ConnectServer e GetAdaptersInfo do login
 
 Um novo processo não é prova dinâmica de segundo clique no mesmo processo.
 
-## 5. Resultado visual para BLOCK
+## 6. Resultado visual para BLOCK
 
 ![Resultado visual esperado após bloqueio](images/integrity-blocked-login.png)
 
@@ -68,7 +91,7 @@ Um novo processo não é prova dinâmica de segundo clique no mesmo processo.
 Falha na verificacao de integridade do cliente.
 ```
 
-## 6. Diferenciais combinados
+## 7. Diferenciais combinados
 
 Valide separadamente os mecanismos cobertos:
 
@@ -86,12 +109,12 @@ ALLOWED=false
 
 `P2=CLEAN` junto com `P1=ANOMALY` não é falha de P2 quando a alteração ocorreu somente na IAT.
 
-## 7. Interpretação correta
+## 8. Interpretação correta
 
 - `RESOLUTION_ERROR` bloqueia por indisponibilidade da verificação, mas não deve ser rotulado automaticamente como ataque.
 - os resultados valem apenas para o cliente/build/teste exatos.
 - cada novo cliente ou build deve executar novamente baseline, diferenciais e regressão.
 
-## 8. Cleanup
+## 9. Cleanup
 
 Remova qualquer instrumentação temporária usada para provocar anomalias e repita o baseline limpo antes de considerar o build final aprovado.

@@ -13,9 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      RELEASE_TAG: v2.0.0
-      RELEASE_ZIP: WYD-Client-Integrity-Protection-P1-P2.zip
-      RELEASE_SUMS: SHA256SUMS-P1-P2.txt
+      RELEASE_TAG: v2.1.0
+      RELEASE_ZIP: WYD-Client-Integrity-Protection-P1-P2-v2.1.0.zip
+      RELEASE_SUMS: SHA256SUMS-P1-P2-v2.1.0.txt
 
     steps:
       - name: Checkout
@@ -23,6 +23,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+
+      - name: Require recorded v2.1.0 validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'V2_1_0_BASELINE_ALLOWED=true' docs/PROVENANCE.md
+          grep -q 'V2_1_0_HARNESS_MODULE_PATH=PASS' docs/PROVENANCE.md
+          grep -q 'V2_1_0_HARNESS_EVALUATE_TARGET=PASS' docs/PROVENANCE.md
+          grep -q 'V2_1_0_REGRESSION_V2_0_0_MATRIX=PASS' docs/PROVENANCE.md
+          if grep -q '=PENDING' docs/PROVENANCE.md; then
+            echo 'V2_1_0_VALIDATION_PENDING_VALUES_PRESENT'
+            exit 1
+          fi
 
       - name: Build release package
         shell: bash
@@ -54,6 +67,7 @@ jobs:
           - P1 valida a integridade das entradas IAT de `GetAdaptersInfo` e `connect`.
           - P2 valida a integridade do código inicial da implementação final autorizada.
           - P1 e P2 são executados novamente em cada tentativa de login.
+          - v2.1.0: os módulos de rede e a implementação final precisam vir da pasta de sistema do Windows; módulo com o mesmo nome em outra pasta bloqueia o login.
           - `ANOMALY` e `RESOLUTION_ERROR` bloqueiam o login em modo fail-closed.
           - O pacote inclui fontes, snippets de integração, documentação e checksums SHA-256.
 
@@ -74,7 +88,7 @@ jobs:
               -F force=true >/dev/null
 
             gh release edit "$RELEASE_TAG" \
-              --title "v2.0.0 — P1 + P2 Client Integrity Protection" \
+              --title "v2.1.0 — P1 + P2 Client Integrity Protection" \
               --notes-file dist/RELEASE-NOTES.md
 
             gh release upload "$RELEASE_TAG" \
@@ -84,7 +98,7 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               --target "$GITHUB_SHA" \
-              --title "v2.0.0 — P1 + P2 Client Integrity Protection" \
+              --title "v2.1.0 — P1 + P2 Client Integrity Protection" \
               --notes-file dist/RELEASE-NOTES.md \
               "dist/$RELEASE_ZIP" \
               "dist/$RELEASE_SUMS"
